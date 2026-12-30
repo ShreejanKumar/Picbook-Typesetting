@@ -926,6 +926,19 @@ This is the sample HTML : <!DOCTYPE html>
   return response
 
 
+def drive_image_url(image_link):
+    """Turn a Google Drive share link into a direct image URL.
+
+    Handles links like .../file/d/<id>/view and ...?id=<id> (open?id=, uc?id=).
+    Any other link is used as it is, so the image path is always set.
+    """
+    link = (image_link or "").strip()
+    match = re.search(r"/d/([a-zA-Z0-9_-]+)", link) or re.search(r"[?&]id=([a-zA-Z0-9_-]+)", link)
+    if match:
+        return f"https://drive.google.com/thumbnail?id={match.group(1)}"
+    return link
+
+
 def image_html(html_text, image_path, image_desc, orientation):
     client = OpenAI(api_key = st.secrets["Openai_api"])
 
@@ -1144,11 +1157,7 @@ Here is the requirement: <<img_descp>>
 Image path: <<path>>
 HTML: <<html>>
     """
-    match = re.search(r"/d/([a-zA-Z0-9_-]+)", image_path)
-    if match:
-        file_id = match.group(1)
-        # Create the new link
-        path = f"https://drive.google.com/thumbnail?id={file_id}"
+    path = drive_image_url(image_path)
     prompt = prompt_template.replace("<<img_descp>>", image_desc).replace("<<path>>", path).replace("<<html>>", html_text)
     chat_completion = client.chat.completions.create(
         messages=[
