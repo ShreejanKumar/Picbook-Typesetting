@@ -927,16 +927,36 @@ This is the sample HTML : <!DOCTYPE html>
 
 
 def drive_image_url(image_link):
-    """Turn a Google Drive share link into a direct image URL.
+    """Turn a Google Drive image link into a direct image URL.
 
     Handles links like .../file/d/<id>/view and ...?id=<id> (open?id=, uc?id=).
-    Any other link is used as it is, so the image path is always set.
+    Returns None for anything else (folders, Google Docs, other sites), because
+    the model would place it as if it were an image and the picture would
+    silently be missing from the book.
     """
     link = (image_link or "").strip()
+    if not re.match(r"(https?://)?((drive|docs)\.google\.com|[\w-]+\.googleusercontent\.com)/", link):
+        return None
+    if re.search(r"/folders/|/folderview|/(document|spreadsheets|presentation|forms)/", link):
+        return None
     match = re.search(r"/d/([a-zA-Z0-9_-]+)", link) or re.search(r"[?&]id=([a-zA-Z0-9_-]+)", link)
-    if match:
-        return f"https://drive.google.com/thumbnail?id={match.group(1)}"
-    return link
+    return f"https://drive.google.com/thumbnail?id={match.group(1)}" if match else None
+
+
+def find_image_link_problems(images, image_descriptions):
+    """List every image box whose link can't be used, as messages for the user.
+
+    A box with neither a link nor a description is unused, not a mistake.
+    """
+    problems = []
+    for chapter, (links, descriptions) in enumerate(zip(images, image_descriptions), start=1):
+        for number, (link, description) in enumerate(zip(links, descriptions), start=1):
+            if not link.strip():
+                if description.strip():
+                    problems.append(f"Image {number} in Chapter {chapter} has a description but no link.")
+            elif drive_image_url(link) is None:
+                problems.append(f"Image {number} in Chapter {chapter} isn't a link to a single Google Drive image.")
+    return problems
 
 
 def image_html(html_text, image_path, image_desc, orientation):
@@ -1158,6 +1178,8 @@ Image path: <<path>>
 HTML: <<html>>
     """
     path = drive_image_url(image_path)
+    if path is None:
+        raise ValueError("The image link is not a link to a single Google Drive image.")
     prompt = prompt_template.replace("<<img_descp>>", image_desc).replace("<<path>>", path).replace("<<html>>", html_text)
     chat_completion = client.chat.completions.create(
         messages=[

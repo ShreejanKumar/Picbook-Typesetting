@@ -1,5 +1,5 @@
 import streamlit as st
-from main import get_response, save_response, get_pdf_page_count, create_overlay_pdf, overlay_headers_footers, image_html, html_latex
+from main import get_response, save_response, get_pdf_page_count, create_overlay_pdf, overlay_headers_footers, image_html, html_latex, find_image_link_problems
 import os
 from io import BytesIO
 from PyPDF2 import PdfMerger
@@ -41,7 +41,7 @@ def latex_generator():
         word_count = len(chapter_text.split()) if chapter_text else 0
         st.write(f'Word count: {word_count}')
         
-        num_images = st.number_input(f'How many images for Chapter {i+1}?', min_value=0, max_value=10, step=1, key=f'num_images_{i}')
+        num_images = st.number_input(f'How many images for Chapter {i+1}?', min_value=0, max_value=10, value=1, step=1, key=f'num_images_{i}')
         chp_image = []
         img_descp = []
         
@@ -71,13 +71,19 @@ def latex_generator():
     orientation = st.selectbox('Select Orientation', orient)
     
     if st.button("Generate Latex"):
+        # Check every link before the first paid model call.
+        problems = find_image_link_problems(images, image_description)
+        if problems:
+            for problem in problems:
+                st.error(problem)
+            st.info("Open the image itself in Google Drive and copy its share link. It should contain /file/d/.")
+            st.stop()
         for idx, chapter_text in enumerate(chapter_texts):
             response = get_response(chapter_text, font_size, line_height)
             if idx < len(images) and idx < len(image_description):
                 for img_idx, (image_path, image_desc) in enumerate(zip(images[idx], image_description[idx])):
                     if not image_path.strip():
-                        st.warning(f"Skipped Image {img_idx+1} for Chapter {idx+1} because its link is empty.")
-                        continue
+                        continue  # unused box
                     response = image_html(response, image_path, image_desc, orientation)
             latex = html_latex(response)
             html_pth = save_response(response)
